@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
-@Mixin(value = MidnightConfigScreen.class, remap = false)
+@Mixin(value = MidnightConfigScreen.class)
 public class MixinMidnightConfig extends Screen {
     @Shadow(remap = false) @Final
     public String modid;
