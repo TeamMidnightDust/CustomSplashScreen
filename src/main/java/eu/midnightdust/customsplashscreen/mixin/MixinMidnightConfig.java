@@ -1,6 +1,7 @@
 package eu.midnightdust.customsplashscreen.mixin;
 
 import eu.midnightdust.lib.config.MidnightConfig;
+import eu.midnightdust.lib.config.MidnightConfigScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.SplashOverlay;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -18,7 +19,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
-@Mixin(value = MidnightConfig.MidnightConfigScreen.class)
+@Mixin(value = MidnightConfigScreen.class, remap = false)
 public class MixinMidnightConfig extends Screen {
     @Shadow(remap = false) @Final
     public String modid;
@@ -29,7 +30,7 @@ public class MixinMidnightConfig extends Screen {
 
     @Inject(at = @At("HEAD"), method = "init")
     protected void init(CallbackInfo ci) {
-        if(this.modid.equals("customsplashscreen")) {
+        if (this.modid.equals("customsplashscreen")) {
             this.addDrawableChild(ButtonWidget.builder(Text.literal("Preview"), (button) -> {
                 MidnightConfig.write("customsplashscreen");
                 (Objects.requireNonNull(this.client)).setOverlay(

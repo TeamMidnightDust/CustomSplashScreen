@@ -31,7 +31,7 @@
   ],
 
   "depends": {
-    "midnightlib": "*"
+    "midnightlib": ">=1.9.0"
   },
   "breaks": {
     "splash": "*",

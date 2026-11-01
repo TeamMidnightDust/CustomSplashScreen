@@ -103,7 +103,7 @@ unifiedPublishing {
 			curseforge {
 				token = CURSEFORGE_TOKEN
 				id = rootProject.curseforge_id
-				gameVersions.addAll "Java 21", project.minecraft_version
+				gameVersions.addAll "Java 21", "Client", project.minecraft_version
 			}
 		}
 

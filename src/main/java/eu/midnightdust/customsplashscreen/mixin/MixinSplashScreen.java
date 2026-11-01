@@ -8,6 +8,7 @@ import eu.midnightdust.customsplashscreen.texture.BlurredConfigTexture;
 import eu.midnightdust.customsplashscreen.texture.ConfigTexture;
 import eu.midnightdust.customsplashscreen.texture.EmptyTexture;
 import eu.midnightdust.lib.config.MidnightConfig;
+import eu.midnightdust.lib.config.MidnightConfigScreen;
 import eu.midnightdust.lib.util.MidnightColorUtil;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -116,7 +117,7 @@ public abstract class MixinSplashScreen {
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
         }
-        if (client.currentScreen != null && client.currentScreen instanceof MidnightConfig.MidnightConfigScreen) this.progress = 1f;
+        if (client.currentScreen != null && client.currentScreen instanceof MidnightConfigScreen) this.progress = 1f;
     }
 
     @Inject(at = @At("TAIL"), method = "renderProgressBar")
