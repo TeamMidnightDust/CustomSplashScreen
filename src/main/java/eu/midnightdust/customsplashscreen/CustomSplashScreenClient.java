@@ -4,8 +4,7 @@ import eu.midnightdust.customsplashscreen.config.CustomSplashScreenConfig;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.resources.Identifier;
 import java.io.*;
 import java.nio.file.*;
 
@@ -48,6 +47,6 @@ public class CustomSplashScreenClient implements ClientModInitializer {
     }
 
     public static Identifier id(String path) {
-        return Identifier.of("customsplashscreen", path);
+        return Identifier.fromNamespaceAndPath("customsplashscreen", path);
     }
 }

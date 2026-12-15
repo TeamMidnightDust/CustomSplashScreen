@@ -1,12 +1,7 @@
 package eu.midnightdust.customsplashscreen.mixin;
 
 import eu.midnightdust.lib.config.MidnightConfig;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.SplashOverlay;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.SimpleResourceReload;
-import net.minecraft.text.Text;
+import eu.midnightdust.lib.config.MidnightConfigScreen;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -17,25 +12,31 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.LoadingOverlay;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.SimpleReloadInstance;
 
-@Mixin(value = MidnightConfig.MidnightConfigScreen.class)
+@Mixin(value = MidnightConfigScreen.class)
 public class MixinMidnightConfig extends Screen {
-    @Shadow(remap = false) @Final
+    @Shadow @Final
     public String modid;
 
-    protected MixinMidnightConfig(Text title) {
+    protected MixinMidnightConfig(Component title) {
         super(title);
     }
 
     @Inject(at = @At("HEAD"), method = "init")
     protected void init(CallbackInfo ci) {
         if(this.modid.equals("customsplashscreen")) {
-            this.addDrawableChild(ButtonWidget.builder(Text.literal("Preview"), (button) -> {
+            this.addRenderableWidget(Button.builder(Component.literal("Preview"), (button) -> {
                 MidnightConfig.write("customsplashscreen");
-                (Objects.requireNonNull(this.client)).setOverlay(
-                                new SplashOverlay(client, SimpleResourceReload.create(ResourceManager.Empty.INSTANCE, List.of()
+                (Objects.requireNonNull(this.minecraft)).gui.setOverlay(
+                                new LoadingOverlay(minecraft, SimpleReloadInstance.of(ResourceManager.Empty.INSTANCE, List.of()
                                         ,Object::notify,Object::notify,new CompletableFuture<>()), throwable -> {}, true));
-            }).dimensions(this.width / 2 + 157, this.height - 26, 50, 20).build());
+            }).bounds(this.width / 2 + 157, this.height - 26, 50, 20).build());
         }
     }
 }

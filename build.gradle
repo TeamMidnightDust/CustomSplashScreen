@@ -1,31 +1,41 @@
 plugins {
-	id 'fabric-loom' version '1.7-SNAPSHOT'
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 	id 'maven-publish'
 	id "me.shedaniel.unified-publishing" version "0.1.+"
 }
 
-sourceCompatibility = JavaVersion.VERSION_21
-targetCompatibility = JavaVersion.VERSION_21
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
 
-archivesBaseName = project.archives_base_name
+base {
+	archivesName = project.archives_base_name
+}
 version = project.mod_version
 group = project.maven_group
 
 repositories {
 	maven { url = "https://api.modrinth.com/maven" }
 }
-loom {
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "customsplashscreen-gametest"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
 }
 
 dependencies {
 	//to change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
-	modImplementation "maven.modrinth:midnightlib:${project.midnightlib_version}"
+	implementation "maven.modrinth:midnightlib:${project.midnightlib_version}"
 	include "maven.modrinth:midnightlib:${project.midnightlib_version}"
 }
 
@@ -42,7 +52,7 @@ processResources {
 // see http://yodaconditions.net/blog/fix-for-java-file-encoding-problems-with-gradle.html
 tasks.withType(JavaCompile) {
 	options.encoding = "UTF-8"
-	it.options.release = 21
+	it.options.release = 25
 }
 
 jar {
@@ -54,9 +64,7 @@ publishing {
 	publications {
 		mavenJava(MavenPublication) {
 			// add all the jars that should be included when publishing to maven
-			artifact(remapJar) {
-				builtBy remapJar
-			}
+			from components.java
 		}
 	}
 
@@ -90,8 +98,12 @@ unifiedPublishing {
 		changelog = releaseChangelog()
 		gameVersions = []
 		gameLoaders = ["fabric","quilt"]
-		mainPublication remapJar
+		mainPublication jar
 		relations {
+			depends {
+				curseforge = "fabric-api"
+				modrinth = "fabric-api"
+			}
 			includes {
 				curseforge = "midnightlib"
 				modrinth = "midnightlib"
@@ -103,7 +115,7 @@ unifiedPublishing {
 			curseforge {
 				token = CURSEFORGE_TOKEN
 				id = rootProject.curseforge_id
-				gameVersions.addAll "Java 21", project.minecraft_version
+				gameVersions.addAll "Java 25", project.minecraft_version
 			}
 		}
 

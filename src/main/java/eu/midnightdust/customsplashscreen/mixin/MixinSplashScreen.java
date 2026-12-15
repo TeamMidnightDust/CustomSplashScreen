@@ -1,26 +1,12 @@
 package eu.midnightdust.customsplashscreen.mixin;
 
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
 import eu.midnightdust.customsplashscreen.CustomSplashScreenClient;
 import eu.midnightdust.customsplashscreen.config.CustomSplashScreenConfig;
 import eu.midnightdust.customsplashscreen.texture.BlurredConfigTexture;
 import eu.midnightdust.customsplashscreen.texture.ConfigTexture;
 import eu.midnightdust.customsplashscreen.texture.EmptyTexture;
-import eu.midnightdust.lib.config.MidnightConfig;
+import eu.midnightdust.lib.config.MidnightConfigScreen;
 import eu.midnightdust.lib.util.MidnightColorUtil;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.SplashOverlay;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderPhase;
-import net.minecraft.resource.ResourceReload;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.Util;
-import net.minecraft.util.math.ColorHelper;
-import net.minecraft.util.math.MathHelper;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -28,33 +14,42 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.screens.LoadingOverlay;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.ReloadInstance;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 
 import static eu.midnightdust.customsplashscreen.CustomSplashScreenClient.id;
 
-@Mixin(value = SplashOverlay.class, priority = 3000)
+@Mixin(value = LoadingOverlay.class, priority = 3000)
 public abstract class MixinSplashScreen {
 
-    @Shadow @Final public static Identifier LOGO;
-    @Shadow @Final private MinecraftClient client;
-    @Shadow @Final private boolean reloading;
-    @Shadow private float progress;
-    @Shadow private long reloadCompleteTime;
-    @Shadow private long reloadStartTime;
+    @Shadow @Final public static Identifier MOJANG_STUDIOS_LOGO_LOCATION;
+    @Shadow @Final private Minecraft minecraft;
+    @Shadow @Final private boolean fadeIn;
+    @Shadow private float currentProgress;
+    @Shadow private long fadeOutStart;
+    @Shadow private long fadeInStart;
 
     @Shadow
-    private static int withAlpha(int color, int alpha) {
+    private static int replaceAlpha(int color, int alpha) {
         return 0;
     }
 
-    @Shadow @Final private static IntSupplier BRAND_ARGB;
-    @Unique private static final Identifier EMPTY_TEXTURE = id("empty.png");
+    @Shadow @Final private static IntSupplier BRAND_BACKGROUND;
     @Unique private static final Identifier MOJANG_TEXTURE = id("wide_logo.png");
     @Unique private static final Identifier ASPECT_1to1_TEXTURE = id("square_logo.png");
     @Unique private static final Identifier CUSTOM_PROGRESS_BAR_TEXTURE = id("progressbar.png");
@@ -62,67 +57,61 @@ public abstract class MixinSplashScreen {
     @Unique private static final Identifier BACKGROUND_TEXTURE = id("background.png");
 
     @Inject(method = "<init>", at = @At("TAIL"))
-    private void css$init(MinecraftClient client, ResourceReload monitor, Consumer<Optional<Throwable>> exceptionHandler, boolean reloading, CallbackInfo ci) { // Load our custom textures on screen init //
+    private void css$init(Minecraft client, ReloadInstance monitor, Consumer<Optional<Throwable>> exceptionHandler, boolean reloading, CallbackInfo ci) { // Load our custom textures on screen init //
+        TextureManager textureManager = client.getTextureManager();
         if (CustomSplashScreenConfig.logoStyle.equals(CustomSplashScreenConfig.LogoStyle.Mojang))
-            client.getTextureManager().registerTexture(LOGO, new BlurredConfigTexture(MOJANG_TEXTURE));
-        else client.getTextureManager().registerTexture(LOGO, new EmptyTexture(EMPTY_TEXTURE));
+            textureManager.registerProvider(MOJANG_STUDIOS_LOGO_LOCATION, new BlurredConfigTexture(MOJANG_TEXTURE));
+        else textureManager.registerProvider(MOJANG_STUDIOS_LOGO_LOCATION, new EmptyTexture());
 
         if (CustomSplashScreenConfig.logoStyle.equals(CustomSplashScreenConfig.LogoStyle.Aspect1to1)) {
-            client.getTextureManager().registerTexture(ASPECT_1to1_TEXTURE, new ConfigTexture(ASPECT_1to1_TEXTURE));
+            textureManager.registerProvider(ASPECT_1to1_TEXTURE, new ConfigTexture(ASPECT_1to1_TEXTURE));
         }
-        if (CustomSplashScreenConfig.backgroundImage) client.getTextureManager().registerTexture(BACKGROUND_TEXTURE, new ConfigTexture(BACKGROUND_TEXTURE));
+        if (CustomSplashScreenConfig.backgroundImage) textureManager.registerProvider(BACKGROUND_TEXTURE, new ConfigTexture(BACKGROUND_TEXTURE));
 
         if (CustomSplashScreenConfig.progressBarType.equals(CustomSplashScreenConfig.ProgressBarType.Custom)) {
-            client.getTextureManager().registerTexture(CUSTOM_PROGRESS_BAR_TEXTURE, new ConfigTexture(CUSTOM_PROGRESS_BAR_TEXTURE));
-            client.getTextureManager().registerTexture(CUSTOM_PROGRESS_BAR_BACKGROUND_TEXTURE, new ConfigTexture(CUSTOM_PROGRESS_BAR_BACKGROUND_TEXTURE));
+            textureManager.registerProvider(CUSTOM_PROGRESS_BAR_TEXTURE, new ConfigTexture(CUSTOM_PROGRESS_BAR_TEXTURE));
+            textureManager.registerProvider(CUSTOM_PROGRESS_BAR_BACKGROUND_TEXTURE, new ConfigTexture(CUSTOM_PROGRESS_BAR_BACKGROUND_TEXTURE));
         }
     }
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;getScaledWindowWidth()I", ordinal = 2))
-    private void css$renderSplashBackground(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V", ordinal = 0))
+    private void css$renderSplashBackground(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (CustomSplashScreenConfig.backgroundImage) {
-            context.getMatrices().translate(0, 0, 1f);
-            int width = client.getWindow().getScaledWidth();
-            int height = client.getWindow().getScaledHeight();
-            float f = this.reloadCompleteTime > -1L ? (float)(Util.getMeasuringTimeMs() - this.reloadCompleteTime) / 1000.0F : -1.0F;
-            float g = this.reloadStartTime> -1L ? (float)(Util.getMeasuringTimeMs() - this.reloadStartTime) / 500.0F : -1.0F;
+            int width = context.guiWidth();
+            int height = context.guiHeight();
+            float f = this.fadeOutStart > -1L ? (float)(Util.getMillis() - this.fadeOutStart) / 1000.0F : -1.0F;
+            float g = this.fadeInStart> -1L ? (float)(Util.getMillis() - this.fadeInStart) / 500.0F : -1.0F;
             float s;
-            if (f >= 1.0F) s = 1.0F - MathHelper.clamp(f - 1.0F, 0.0F, 1.0F);
-            else if (reloading) s = MathHelper.clamp(g, 0.0F, 1.0F);
+            if (f >= 1.0F) s = 1.0F - Math.clamp(f - 1.0F, 0.0F, 1.0F);
+            else if (fadeIn) s = Math.clamp(g, 0.0F, 1.0F);
             else s = 1.0F;
-            RenderSystem.enableBlend();
-            RenderSystem.blendEquation(32774);
-            RenderSystem.defaultBlendFunc();
-            context.drawTexture(RenderLayer::getGuiTextured, BACKGROUND_TEXTURE, 0, 0, 0, 0, width, height, width, height, ColorHelper.fromFloats(s, 1.f, 1.f, 1.f));
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.disableBlend();
+            context.blit(GuiPipeline.TEXTURED, BACKGROUND_TEXTURE, 0, 0, 0, 0, width, height, width, height, ARGB.colorFromFloat(s, 1.f, 1.f, 1.f));
         }
     }
 
-    @Inject(at = @At("TAIL"), method = "render")
-    public void css$render(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(at = @At("TAIL"), method = "extractRenderState")
+    public void css$render(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (CustomSplashScreenConfig.logoStyle == CustomSplashScreenConfig.LogoStyle.Aspect1to1) {
-            float f = this.reloadCompleteTime > -1L ? (float)(Util.getMeasuringTimeMs() - this.reloadCompleteTime) / 1000.0F : -1.0F;
+            float f = this.fadeOutStart > -1L ? (float)(Util.getMillis() - this.fadeOutStart) / 1000.0F : -1.0F;
             float s = 1.0f;
 
-            if (f >= 1.0F) s = 1.0F - MathHelper.clamp(f - 1.0F, 0.0F, 1.0F);
-            else if (this.reloading) s = MathHelper.clamp((this.reloadStartTime > -1L ? (float)(Util.getMeasuringTimeMs() - this.reloadStartTime) / 500.0F : -1.0F), 0.0F, 1.0F);
+            if (f >= 1.0F) s = 1.0F - Math.clamp(f - 1.0F, 0.0F, 1.0F);
+            else if (this.fadeIn) s = Math.clamp((this.fadeInStart > -1L ? (float)(Util.getMillis() - this.fadeInStart) / 500.0F : -1.0F), 0.0F, 1.0F);
 
-            double d = Math.min((double)this.client.getWindow().getScaledWidth() * 0.75D, this.client.getWindow().getScaledHeight()) * 0.25D;
+            double d = Math.min((double)context.guiWidth() * 0.75D, context.guiHeight()) * 0.25D;
             int w = (int)(d * 2);
             // Render the Logo
-            RenderSystem.enableBlend();
-            RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
-            if (!CustomSplashScreenConfig.logoBlend) RenderSystem.defaultBlendFunc();
-            context.drawTexture(RenderLayer::getGuiTextured, ASPECT_1to1_TEXTURE,(int)(this.client.getWindow().getScaledWidth() * 0.5D) - (w / 2), (int)(d * 0.5D), 0, 0, w, w, 512, 512, 512, 512, ColorHelper.fromFloats(s, 1.f, 1.f, 1.f));
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.disableBlend();
+            context.blit(GuiPipeline.TEXTURED, ASPECT_1to1_TEXTURE,(int)(context.guiWidth() * 0.5D) - (w / 2), (int)(d * 0.5D), 0, 0, w, w, 512, 512, 512, 512, ARGB.colorFromFloat(s, 1.f, 1.f, 1.f));
         }
-        if (client.currentScreen != null && client.currentScreen instanceof MidnightConfig.MidnightConfigScreen) this.progress = 1f;
     }
 
-    @Inject(at = @At("TAIL"), method = "renderProgressBar")
-    private void css$renderProgressBar(DrawContext context, int x1, int y1, int x2, int y2, float opacity, CallbackInfo ci) {
-        int i = MathHelper.ceil((float)(x2 - x1 - 2) * this.progress);
+    @Inject(at = @At("TAIL"), method = "update")
+    private void css$fillProgressInConfigPreview(DeltaTracker deltaTracker, CallbackInfo ci) {
+        if (minecraft.gui.screen() instanceof MidnightConfigScreen) this.currentProgress = 1f;
+    }
+
+    @Inject(at = @At("TAIL"), method = "extractProgressBar")
+    private void css$renderProgressBar(GuiGraphicsExtractor context, int x1, int y1, int x2, int y2, float opacity, CallbackInfo ci) {
+        int i = Mth.ceil((float)(x2 - x1 - 2) * this.currentProgress);
 
         // Custom Progress Bar
         if (CustomSplashScreenConfig.progressBarType == CustomSplashScreenConfig.ProgressBarType.Custom) {
@@ -130,29 +119,27 @@ public abstract class MixinSplashScreen {
             int height = (int) (((x2 - x1) / 400f) * 10);
             int u = CustomSplashScreenConfig.customProgressBarMode.equals(CustomSplashScreenConfig.ProgressBarMode.Slide) ? x2 - x1 - i : 0;
             if (CustomSplashScreenConfig.progressBarBackground) {
-                context.drawTexture(RenderLayer::getGuiTextured, CUSTOM_PROGRESS_BAR_BACKGROUND_TEXTURE, x1, y1, 0, 0, x2 - x1, height, x2 - x1, height, x2 - x1, height, ColorHelper.fromFloats(1.f, 1.f, 1.f, 1.f));
+                context.blit(GuiPipeline.TEXTURED, CUSTOM_PROGRESS_BAR_BACKGROUND_TEXTURE, x1, y1, 0, 0, x2 - x1, height, x2 - x1, height, x2 - x1, height, ARGB.colorFromFloat(1.f, 1.f, 1.f, 1.f));
             }
-            context.drawTexture(RenderLayer::getGuiTextured, CUSTOM_PROGRESS_BAR_TEXTURE, x1, y1, u, 0, i, height, regionWidth, height, x2 - x1, height, ColorHelper.fromFloats(1.f, 1.f, 1.f, 1.f));
+            context.blit(GuiPipeline.TEXTURED, CUSTOM_PROGRESS_BAR_TEXTURE, x1, y1, u, 0, i, height, regionWidth, height, x2 - x1, height, ARGB.colorFromFloat(1.f, 1.f, 1.f, 1.f));
         }
         // Spinning Circle Progress Indicator
         if (CustomSplashScreenConfig.progressBarType == CustomSplashScreenConfig.ProgressBarType.SpinningCircle) {
             int centerX = x1+(x2-x1)/2;
             int centerY = y1+(y2-y1)/2;
             int size = (y2-y1)*CustomSplashScreenConfig.spinningCircleSize;
-            float f = this.reloadCompleteTime > -1L ? (float) (Util.getMeasuringTimeMs() - this.reloadCompleteTime) / 1000.0F : -1.0F;
-            int m = MathHelper.ceil((1.0F - MathHelper.clamp(f - 1.0F, 0.0F, 1.0F)) * 255.0F);
+            float f = this.fadeOutStart > -1L ? (float) (Util.getMillis() - this.fadeOutStart) / 1000.0F : -1.0F;
+            int m = Mth.ceil((1.0F - Math.clamp(f - 1.0F, 0.0F, 1.0F)) * 255.0F);
             int time = (((int) (CustomSplashScreenClient.spinningProgress * 24 * CustomSplashScreenConfig.spinningCircleSpeed))%24)-1;
 
-            int color = withAlpha(MidnightColorUtil.hex2Rgb(CustomSplashScreenConfig.splashProgressBarColor).getRGB(), m);
+            int color = replaceAlpha(MidnightColorUtil.hex2Rgb(CustomSplashScreenConfig.splashProgressBarColor).getRGB(), m);
             for (int j = 0; j<=CustomSplashScreenConfig.spinningCircleTrail; j++) {
-                RenderSystem.enableBlend();
-                RenderSystem.defaultBlendFunc();
                 renderSpinningCircle(context,(time+j) % 24,centerY - size,centerY + size, centerX - size, centerX + size,size/5,color);
             }
         }
     }
     @Unique
-    private void renderSpinningCircle(DrawContext context, int time, int top, int bottom, int left, int right, int blockSize, int color) {
+    private void renderSpinningCircle(GuiGraphicsExtractor context, int time, int top, int bottom, int left, int right, int blockSize, int color) {
         switch (time) {
             //top
             case 0 -> context.fill(left + 4*blockSize, top, left + 3*blockSize, top + blockSize, color);
@@ -193,40 +180,36 @@ public abstract class MixinSplashScreen {
 //    private int css$modifyBackground(IntSupplier instance) { // Set the Background Color to our configured value //
 //        return !CustomSplashScreenConfig.backgroundImage ? MidnightColorUtil.hex2Rgb(CustomSplashScreenConfig.backgroundColor).getRGB() | 255 << 24 : 0;
 //    }
-    @Inject(method = "withAlpha", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "replaceAlpha", at = @At("RETURN"), cancellable = true)
     private static void css$modifyBackgroundColor(int color, int alpha, CallbackInfoReturnable<Integer> cir) {
-        if (color == BRAND_ARGB.getAsInt()) {
+        if (color == BRAND_BACKGROUND.getAsInt()) {
             int configColor = !CustomSplashScreenConfig.backgroundImage ? MidnightColorUtil.hex2Rgb(CustomSplashScreenConfig.splashBackgroundColor).getRGB() | 255 << 24 : 0;
             cir.setReturnValue(configColor & 16777215 | alpha << 24);
         }
     }
-    @Redirect(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/GlStateManager;_clearColor(FFFF)V"))
-    private void css$clearModifiedColor(float red, float green, float blue, float alpha) {
+    @ModifyArg(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/ARGB;setVector4fFromARGB32(Lorg/joml/Vector4f;I)Lorg/joml/Vector4f;"), index = 1)
+    private int css$clearModifiedColor(int color) {
         int k = !CustomSplashScreenConfig.backgroundImage ? MidnightColorUtil.hex2Rgb(CustomSplashScreenConfig.splashBackgroundColor).getRGB() : 0;
-        float m = (float)(k >> 16 & 255) / 255.0F;
-        float n = (float)(k >> 8 & 255) / 255.0F;
-        float o = (float)(k & 255) / 255.0F;
-        GlStateManager._clearColor(m, n, o, 1.0F);
+        return k | 255 << 24;
     }
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/math/ColorHelper;getWhite(F)I", shift = At.Shift.AFTER))
-    private void css$betterBlend(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (!CustomSplashScreenConfig.logoBlend) RenderSystem.defaultBlendFunc();
+    @ModifyArg(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V"), index = 0)
+    private GuiPipeline css$betterBlend(GuiPipeline pipeline) {
+        return CustomSplashScreenConfig.logoBlend ? pipeline : GuiPipeline.TEXTURED;
     }
-    @Inject(method = "renderProgressBar", at = @At("HEAD"))
-    private void css$addProgressBarBackground(DrawContext context, int minX, int minY, int maxX, int maxY, float opacity, CallbackInfo ci) {
+    @Inject(method = "extractProgressBar", at = @At("HEAD"))
+    private void css$addProgressBarBackground(GuiGraphicsExtractor context, int minX, int minY, int maxX, int maxY, float opacity, CallbackInfo ci) {
         if (CustomSplashScreenConfig.progressBarType.equals(CustomSplashScreenConfig.ProgressBarType.Vanilla) && CustomSplashScreenConfig.progressBarBackground) {
-            float f = this.reloadCompleteTime > -1L ? (float) (Util.getMeasuringTimeMs() - this.reloadCompleteTime) / 1000.0F : -1.0F;
-            int m = MathHelper.ceil((1.0F - MathHelper.clamp(f - 1.0F, 0.0F, 1.0F)) * 255.0F);
-            RenderSystem.disableBlend();
-            context.fill(minX, minY, maxX, maxY, withAlpha(MidnightColorUtil.hex2Rgb(CustomSplashScreenConfig.splashProgressBackgroundColor).getRGB(), m));
+            float f = this.fadeOutStart > -1L ? (float) (Util.getMillis() - this.fadeOutStart) / 1000.0F : -1.0F;
+            int m = Mth.ceil((1.0F - Math.clamp(f - 1.0F, 0.0F, 1.0F)) * 255.0F);
+            context.fill(minX, minY, maxX, maxY, replaceAlpha(MidnightColorUtil.hex2Rgb(CustomSplashScreenConfig.splashProgressBackgroundColor).getRGB(), m));
         }
     }
 
-    @ModifyArg(method = "renderProgressBar", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;fill(IIIII)V"), index = 4)
+    @ModifyArg(method = "extractProgressBar", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V"), index = 4)
     private int css$modifyProgressFrame(int color) { // Set the Progress Bar Frame Color to our configured value //
         return CustomSplashScreenConfig.progressBarType.equals(CustomSplashScreenConfig.ProgressBarType.Vanilla) ? MidnightColorUtil.hex2Rgb(CustomSplashScreenConfig.splashProgressFrameColor).getRGB() | 255 << 24 : 0;
     }
-    @ModifyArg(method = "renderProgressBar", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;fill(IIIII)V", ordinal = 0), index = 4)
+    @ModifyArg(method = "extractProgressBar", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V", ordinal = 0), index = 4)
     private int css$modifyProgressColor(int color) { // Set the Progress Bar Color to our configured value //
         return CustomSplashScreenConfig.progressBarType.equals(CustomSplashScreenConfig.ProgressBarType.Vanilla) ? MidnightColorUtil.hex2Rgb(CustomSplashScreenConfig.splashProgressBarColor).getRGB() | 255 << 24 : 0;
     }
