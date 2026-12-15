@@ -31,7 +31,11 @@
   ],
 
   "depends": {
-    "midnightlib": "*"
+    "midnightlib": ">=1.10.1",
+    "fabric-api": "*",
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25"
   },
   "breaks": {
     "splash": "*",
